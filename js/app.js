@@ -67,7 +67,7 @@ function setupPanel(err) {
   panel([
     h('h2', {}, t ? 'Try the four gestures' : 'Your hand is ready'),
     err ? h('div', { class: 'fb bad' }, h('h3', {}, err[0]), h('p', {}, err[1])) : null,
-    !err && !ready ? h('p', { class: 'lead', role: 'status' }, tracker.state === 'loading' ? 'Loading hand tracking. The first visit downloads about 22 MB.' : 'Choose Allow when the browser asks to use your camera.') : null,
+    !err && !ready ? h('p', { class: 'lead', role: 'status' }, tracker.state === 'loading' ? 'Loading hand tracking. The first visit downloads about 10 MB.' : 'Choose Allow when the browser asks to use your camera.') : null,
     ready && t ? h('div', { class: 'note' }, h('h3', {}, `${S.task + 1} of 4: ${t.say}`), h('p', {}, t.text)) : null,
     ready && !t ? h('p', { class: 'lead' }, 'Point to move, pinch to select, hold to confirm. You can also hold on a landmark instead of pinching.') : null,
     h('ul', { class: 'goals' }, TASKS.map((x, i) => h('li', { class: i < S.task ? 'ok' : '' }, x.say))),
