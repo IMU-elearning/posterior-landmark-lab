@@ -42,7 +42,7 @@ export class Card {
   walk(e, clip, alpha) {
     const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden') return; const r = e.getBoundingClientRect(), g = this.g; if (r.bottom < clip.t || r.top > clip.b) return;
     alpha *= num(cs.opacity); g.globalAlpha = alpha; const x = r.left, y = r.top, w = r.width, h = r.height, rad = Math.min(cs.borderTopLeftRadius.endsWith('%') ? 1e3 : num(cs.borderTopLeftRadius) || 0, w / 2, h / 2);
-    if (e.tagName === 'INPUT') return this.input(e, r);
+    if (e.tagName === 'INPUT') return this.input(e, r); if (e.tagName === 'IMG') return this.image(e, r, cs, rad);
     if (!clear(cs.backgroundColor)) { g.fillStyle = cs.backgroundColor; g.beginPath(); g.roundRect(x, y, w, h, rad); g.fill(); }
     const b = ['Top', 'Right', 'Bottom', 'Left'].map(k => cs[`border${k}Style`] === 'none' ? 0 : num(cs[`border${k}Width`]));
     if (b[0] && b[0] === b[1] && b[1] === b[2] && b[2] === b[3]) this.ring(r, rad, b[0], cs.borderTopColor); else { if (b[0]) { g.fillStyle = cs.borderTopColor; g.fillRect(x, y, w, b[0]); } if (b[2]) { g.fillStyle = cs.borderBottomColor; g.fillRect(x, y + h - b[2], w, b[2]); } }
@@ -56,6 +56,10 @@ export class Card {
     const g = this.g, range = document.createRange(), s = n.data, line = []; g.font = `${cs.fontWeight} ${cs.fontSize} ${FONT}`; g.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing; g.fillStyle = cs.color; const m = g.measureText('Hg'), asc = m.fontBoundingBoxAscent;
     for (const w of s.matchAll(/\S+/g)) { range.setStart(n, w.index); range.setEnd(n, w.index + w[0].length); const r = range.getClientRects()[0]; if (!r) continue; const l = line.at(-1); if (l && Math.abs(l.y - r.top) < 3) l.t += ' ' + w[0]; else line.push({ x: r.left, y: r.top, h: r.height, t: w[0] }); }
     for (const l of line) if (l.y + l.h > clip.t && l.y < clip.b) g.fillText(l.t, l.x, l.y + asc + (l.h - asc - m.fontBoundingBoxDescent) / 2);
+  }
+  image(e, r, cs, rad) {
+    const g = this.g, px = num(cs.paddingLeft), py = num(cs.paddingTop); if (!e.complete || !e.naturalWidth) { e.decode().then(() => { this.dirty = true; }, () => {}); return; }
+    if (!clear(cs.backgroundColor)) { g.fillStyle = cs.backgroundColor; g.beginPath(); g.roundRect(r.left, r.top, r.width, r.height, rad); g.fill(); } g.imageSmoothingQuality = 'high'; g.drawImage(e, r.left + px, r.top + py, r.width - 2 * px, r.height - 2 * py);
   }
   input(e, r) {
     const g = this.g, cy = r.top + r.height / 2;

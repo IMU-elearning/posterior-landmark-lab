@@ -36,6 +36,7 @@ function go(stage, ...a) {
 }
 function clearStage() { S.demo?.dispose(); S.demo = null; S.onpick = null; S.ontarget = null; S.hold = 0; setSpots([]); setTargets(null); hideTip(); body.setLabels([]); body.tint(null); body.setFocus([]); body.rest(); layers(true); el.cam.classList.remove('big'); }
 function panel(content, foot) { el.panel.replaceChildren(h('div', { class: 'body' }, content), ...(foot ? [h('div', { class: 'foot' }, foot)] : [])); }
+const powered = cls => h('p', { class: `powered ${cls}` }, 'Powered by: ', h('img', { src: 'assets/brand/elearning.png', width: 480, height: 126, alt: 'IMU e-Learning' }));
 const refs = keys => h('p', { class: 'small soft' }, 'Source: ', ...keys.flatMap((k, i) => [i ? '; ' : '', h('a', { href: REFS[k].url, target: '_blank', rel: 'noopener' }, REFS[k].short)]));
 function layers(show) { const box = $('#layers'); box.hidden = !show; if (show) box.replaceChildren(...[['skin', 'Skin'], ['muscle', 'Muscle'], ['bone', 'Bone']].map(([id, n]) => h('button', { type: 'button', 'aria-pressed': String(body.layer === id), onclick: () => { body.setLayer(id); layers(true); } }, n))); }
 const layer = l => { body.setLayer(l); if (!$('#layers').hidden) layers(true); };
@@ -51,7 +52,7 @@ function start() {
     h('div', { class: 'note' }, h('h3', {}, 'By the end you should be able to'), h('p', {}, OUTCOME[0].toLowerCase() + OUTCOME.slice(1))),
     h('div', { class: 'stack' }, vr.supported ? btn('Enter VR', enterVR) : null, vr.quest ? null : btn('Use my hand', () => go('setup'), vr.supported ? 'ghost' : ''), btn(isTouch ? 'Use touch' : 'Use my mouse', () => { useHand(false); go('orient'); }, 'ghost')),
     h('p', { class: 'small soft' }, vr.quest ? 'Allow about 25 minutes, with breaks when you need them. This page uses your hand movements only while it is open, and never records or sends them.' : 'Allow about 25 minutes. Camera video stays on this device and is never recorded or sent.'),
-    h('p', { class: 'small soft' }, SAFETY),
+    h('p', { class: 'small soft' }, SAFETY), powered('in-panel no-vr'),
   ]);
 }
 
@@ -203,12 +204,13 @@ function results() {
   setSpots(LANDMARKS.map(l => ({ lm: l.id, text: String(l.n), at: skinPt(l.id), cls: weak.includes(l) ? 'next' : 'done', label: l.name, tip: [l.name, weak.includes(l) ? 'Review this landmark' : 'All correct'] })), id => { go('explore'); lesson(id); });
   const model = h('div', { hidden: true, class: 'stack' }, h('p', {}, 'Compare your answer. A strong explanation does all three:'), EXPLAIN.model.map(m => h('label', { class: 'check' }, h('input', { type: 'checkbox' }), h('span', {}, m))));
   panel([
+    h('div', { class: 'print-only print-brand' }, h('img', { class: 'uni', src: 'assets/brand/imu-university.png', width: 720, height: 323, alt: 'IMU University' })),
     h('h2', {}, pass ? 'You met the learning outcome' : 'Not there yet'), h('p', { class: 'score' }, String(score), h('small', {}, ` of ${FINAL.length}`)),
     h('p', {}, pass ? (weak.length ? `You passed. Review ${weak.map(l => l.name).join(', ')} to close the remaining gaps.` : 'You answered every question correctly.') : `The pass mark is ${PASS}. Review ${weak.map(l => l.name).join(', ')}, then try again.`),
     h('table', {}, h('tr', {}, h('th', {}, 'Landmark'), h('th', {}, 'Correct')), LANDMARKS.map(l => h('tr', {}, h('td', {}, l.name), h('td', {}, tally(t => t.lm === l.id).join(' of '))))),
     h('table', {}, h('tr', {}, h('th', {}, 'Thinking skill'), h('th', {}, 'Correct')), ['Remember', 'Understand', 'Apply', 'Analyse'].map(b => h('tr', {}, h('td', {}, b), h('td', {}, tally(t => t.bloom === b).join(' of '))))),
     h('div', { class: 'stack' }, h('h3', {}, 'Explain it in your own words'), h('p', { class: 'soft' }, EXPLAIN.q), h('p', { class: 'vr-only' }, 'Say your explanation aloud, then compare it.'), h('textarea', { 'aria-label': 'Your explanation' }), btn('Compare with a strong answer', e => { model.hidden = false; e.currentTarget.hidden = true; reveal(model); }, 'ghost no-print'), model),
-    h('label', { class: 'small no-vr' }, 'Name for the printed summary (optional)', h('input', { type: 'text', autocomplete: 'off' })), h('p', { class: 'small soft' }, `Completed ${date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. Results are not sent anywhere.`), h('p', { class: 'print-only' }, 'Posterior Landmark Lab, final assessment summary'),
+    h('label', { class: 'small no-vr' }, 'Name for the printed summary (optional)', h('input', { type: 'text', autocomplete: 'off' })), h('p', { class: 'small soft' }, `Completed ${date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. Results are not sent anywhere.`), h('p', { class: 'print-only' }, 'Posterior Landmark Lab, final assessment summary'), powered('print-only'),
   ], [btn('Try again', () => go('final'), 'ghost'), btn('Print or save', () => print(), 'no-vr')]);
 }
 

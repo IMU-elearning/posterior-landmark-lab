@@ -9,6 +9,8 @@
 | WebXR generic hand models (`assets/models/hand_left.glb`, `hand_right.glb`) | 1.0.20 | MIT (`vendor/webxr-hands/LICENSE`) | https://github.com/immersive-web/webxr-input-profiles |
 | Figtree typeface | variable | SIL Open Font License 1.1 (`assets/fonts/OFL.txt`) | https://fonts.google.com/specimen/Figtree |
 
+**Logos:** the IMU University and IMU e-Learning logos in `assets/brand/` belong to IMU University. They are not covered by the licences above.
+
 **Required credit for the 3D body:** BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International.
 
 **Changes made to the 3D data:** selected parts only; simplified, merged and compressed; converted to metres; skin smoothed and shaded, with its hidden inner layer removed; simple closed eyelids added; shorts added; bones grouped so the neck and right arm can move.
