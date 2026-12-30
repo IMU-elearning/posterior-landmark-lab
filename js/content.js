@@ -30,7 +30,7 @@ export const LANDMARKS = [
     certainty: 'Finding C7 by touch is harder than it looks. In one study checked against radiographs, the flexion–extension method located it correctly in 38% of people, and a modified thorax–rib method in 67%.',
     refs: ['maddaluno'],
     demo: {
-      title: 'Feel for the bump that stays', verb: 'Pinch and drag up or down to nod the head',
+      title: 'Feel for the bump that stays', verb: 'Pinch and drag up or down to nod the head', vr: 'Touch or pinch the neck, then move your hand up or down',
       mouse: 'Drag up or down on the neck to nod the head', slider: 'Neck position',
       intro: 'Two fingertips rest on C6 and C7. As the neck extends, C6 tends to slip forward and become harder to feel, while C7 stays put. Examiners use this contrast as one clue to the level.',
       goals: ['Bend the neck forward', 'Tip the neck back'],
@@ -61,7 +61,7 @@ export const LANDMARKS = [
     certainty: 'Many textbooks place this point level with T7. Pooled imaging studies found it averaged T8 in upright people, with a range from T4 to T11. In this 3D body it lies level with the tip of T7.',
     refs: ['scapula', 'kibler'],
     demo: {
-      title: 'Raise the arm, watch the tip', verb: 'Raise your open hand to lift the arm',
+      title: 'Raise the arm, watch the tip', verb: 'Raise your open hand to lift the arm', vr: 'Raise your open hand above your eyes to lift the arm',
       mouse: 'Drag upward to lift the arm', slider: 'Arm height',
       intro: 'As the arm goes up, the scapula rotates and its lower tip swings outward around the ribs. Over the full movement, the shoulder joint contributes roughly twice as much as the scapula.',
       goals: ['Lift the arm above the shoulder', 'Bring the arm back down'],
@@ -91,7 +91,7 @@ export const LANDMARKS = [
     certainty: 'On imaging, the line met L4 or L4–L5 in 87% of 75 patients. Drawn by touch, it met L3 or L3–L4 in 77%, because skin and soft tissue push the fingers higher.',
     refs: ['chakraverty', 'nice'],
     demo: {
-      title: 'Trace the crest line', verb: 'Pinch on a blue dot and trace the line to the spine',
+      title: 'Trace the crest line', verb: 'Pinch on a blue dot and trace the line to the spine', vr: 'Put a fingertip on a blue dot and trace the line to the spine',
       mouse: 'Drag from each blue dot along the line to the spine', buttons: ['Trace left side', 'Trace right side'],
       intro: 'Each blue dot sits on the top of an iliac crest. Trace inward from both sides. Where the lines meet the spine gives an estimate of the level.',
       goals: ['Trace from the left crest', 'Trace from the right crest'],
@@ -121,7 +121,7 @@ export const LANDMARKS = [
     certainty: 'On imaging, the line joining both points met the S2 spinous process in 51% of 60 patients and S1 in 44%. Examiners often disagree on whether the two sides are level: average agreement was low (kappa 0.27).',
     refs: ['chakraverty', 'psis', 'vleeming'],
     demo: {
-      title: 'Hold both points, then load the pelvis', verb: 'Hold your pointer on each blue dot, then show an open palm',
+      title: 'Hold both points, then load the pelvis', verb: 'Hold your pointer on each blue dot, then show an open palm', vr: 'Hold a fingertip on each blue dot, both hands at once if you like, then show an open palm',
       mouse: 'Press and hold each blue dot, then press Show load', buttons: ['Hold left point', 'Hold right point', 'Show load'],
       intro: 'Hold each PSIS to join them across the sacrum. Then watch a simplified picture of body weight passing from the spine, through the sacroiliac joints, to the legs.',
       goals: ['Hold the left PSIS', 'Hold the right PSIS', 'Show the load path'],

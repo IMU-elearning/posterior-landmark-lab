@@ -36,14 +36,14 @@ export class Body {
     key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -0.75, right: 0.75, top: 1, bottom: -1, near: 0.5, far: 6 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.006; key.shadow.radius = 5; s.add(key, key.target);
     const fill = new THREE.DirectionalLight(0x9db9e8, 0.55); fill.position.set(2.4, 1.2, 2); s.add(fill);
     const rimA = new THREE.DirectionalLight(0x8fb7ff, 2.2); rimA.position.set(2.2, 1.9, -1.8); s.add(rimA);
-    const rimB = new THREE.DirectionalLight(0x6f94d8, 1.3); rimB.position.set(-2.4, 1.1, -1.6); s.add(rimB);
+    const rimB = new THREE.DirectionalLight(0x6f94d8, 1.3); rimB.position.set(-2.4, 1.1, -1.6); s.add(rimB); this.extraLights = [rimA, rimB];
   }
 
   /** Posture grid: lines every 10 cm and a central plumb line, fading out towards the edges. */
   grid() {
     const pos = [], col = [], line = (a, b, s) => { const N = 24; for (let i = 0; i < N; i++) for (const k of [i, i + 1]) { const x = a[0] + (b[0] - a[0]) * k / N, y = a[1] + (b[1] - a[1]) * k / N, f = Math.max(0, 1 - Math.hypot(x / 0.95, (y - 1.12) / 0.82)) * s; pos.push(x, y, -0.36); col.push(.55, .72, .95, f); } };
     for (let i = -10; i <= 10; i++) line([i / 10, .2], [i / 10, 2.1], i ? .3 : .95); for (let i = 2; i <= 21; i++) line([-1, i / 10], [1, i / 10], .3);
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); this.world.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); this.world.add(this.gridLines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })));
   }
 
   async load(base, onProgress) {
@@ -53,7 +53,7 @@ export class Body {
     this.lm = lm;
     const grab = (root, type) => { const list = []; root.updateMatrixWorld(true); root.traverse(o => o.isMesh && list.push(o)); for (const m of list) { m.name = m.name || m.parent.name; m.material = new THREE.MeshStandardMaterial({ color: COLORS[type], roughness: type === 'bone' ? 0.62 : 0.5 }); if (m.name.startsWith('disc_')) m.material.color.set(0x8fa3ae); if (m.name === 'sternum') m.material.color.set(0xcfc6b2); m.userData = { type, base: m.material.color.clone() }; this.world.attach(m); this.parts[m.name] = m; m.castShadow = m.receiveShadow = false; } };
     grab(bones, 'bone'); grab(muscles, 'muscle');
-    this.rig(); this.buildSkin(skin); this.setLayer('skin', true); this.renderer.shadowMap.needsUpdate = true;
+    this.rig(); this.buildSkin(skin); this.lids(); this.setLayer('skin', true); this.renderer.shadowMap.needsUpdate = true;
   }
 
   // ---- joints -------------------------------------------------------------------------------------------------
@@ -109,6 +109,11 @@ export class Body {
       out.castShadow = out.receiveShadow = true; out.renderOrder = isSkin ? 5 : 6; this[isSkin ? 'skin' : 'shorts'] = out;
     }
   }
+  /** The scan has open eye sockets. Closed lids fill them, because in VR a student can walk round to the face. */
+  lids() {
+    const g = this.eyelids = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ color: 0xa8745a }); for (const x of [-0.034, 0.034]) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.0165, 20, 14), mat); m.position.set(x, 1.5185, -0.147); m.scale.set(1.2, 1, 1); g.add(m); }
+    this.world.add(g); g.updateMatrixWorld(true); this.joints.head.attach(g);
+  }
   /** Marks the right arm below the armpit by walking the mesh from the hand, so trunk and thigh never move with it. */
   armVertices(m) {
     const P = m.geometry.attributes.position, I = m.geometry.index.array, n = P.count, y = new Float32Array(n), v = new V3(), seen = new Uint8Array(n); let seed = 0, far = -1;
@@ -118,25 +123,32 @@ export class Body {
     do { top -= 0.015; walk(); } while (leaked() && top > 1);                // stop just below the armpit, where arm and trunk join
     seen.top = top; return seen;
   }
-  skinMaterial(isSkin) {
-    const mat = isSkin ? new THREE.MeshPhysicalMaterial({ color: COLORS.skin, roughness: 0.56, sheen: 0.35, sheenRoughness: 0.5, sheenColor: 0xff9a78, vertexColors: true }) : new THREE.MeshStandardMaterial({ color: COLORS.cloth, roughness: 0.92, side: THREE.DoubleSide });
-    mat.transparent = true;
+  skinMaterial(isSkin, lite) {
+    const mat = lite ? new THREE.MeshStandardMaterial({ color: isSkin ? COLORS.skin : COLORS.cloth, roughness: isSkin ? 0.56 : 0.92, vertexColors: isSkin, side: isSkin ? THREE.FrontSide : THREE.DoubleSide }) : isSkin ? new THREE.MeshPhysicalMaterial({ color: COLORS.skin, roughness: 0.56, sheen: 0.35, sheenRoughness: 0.5, sheenColor: 0xff9a78, vertexColors: true }) : new THREE.MeshStandardMaterial({ color: COLORS.cloth, roughness: 0.92, side: THREE.DoubleSide });
+    mat.transparent = true; mat.customProgramCacheKey = () => `${isSkin}${!!lite}`;
     mat.onBeforeCompile = s => {
       s.uniforms.uGhost = this.ghost; s.uniforms.uLift = this.lift;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest=(modelMatrix*vec4(position,1.)).xyz;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         uniform float uGhost, uLift; varying vec3 vRest;
-        float h3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+        ${lite ? 'float h3(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}' : 'float h3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}'}
         float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}`)
         .replace('#include <color_fragment>', isSkin ? `if(abs(vRest.x)<.195&&vRest.y<.8685&&vRest.y>.5225)discard; float relief=vColor.r*2.-1.; diffuseColor.rgb*=mix(vec3(1.),vec3(.66,.5,.45),smoothstep(.05,1.,relief))*(1.+.12*smoothstep(0.,-.9,relief));
-        float mott=n3(vRest*26.)*.5+n3(vRest*90.)*.3+n3(vRest*420.)*.2; diffuseColor.rgb*=mix(vec3(.88,.84,.82),vec3(1.09,1.06,1.05),mott);
-        float hair=smoothstep(1.50,1.535,vRest.y+vRest.z*.42+n3(vRest*vec3(160.,60.,160.))*.012); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.028,.022,.02)*(.7+.9*n3(vRest*vec3(700.,250.,700.))),hair*.86);` : `#include <color_fragment>
+        float mott=${lite ? 'n3(vRest*26.)*.6+n3(vRest*120.)*.4' : 'n3(vRest*26.)*.5+n3(vRest*90.)*.3+n3(vRest*420.)*.2'}; diffuseColor.rgb*=mix(vec3(.88,.84,.82),vec3(1.09,1.06,1.05),mott);
+        float hair=smoothstep(1.50,1.535,vRest.y+vRest.z*.42+n3(vRest*vec3(160.,60.,160.))*.012); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.028,.022,.02)*${lite ? '.75' : '(.7+.9*n3(vRest*vec3(700.,250.,700.)))'},hair*${lite ? '.94' : '.86'});` : `#include <color_fragment>
         diffuseColor.rgb*=.85+.3*n3(vRest*vec3(500.,900.,500.)); float hem=smoothstep(.017,.012,min(abs(vRest.y-.8704),abs(vRest.y-.52))); diffuseColor.rgb*=1.+hem*.5;`)
         .replace('#include <opaque_fragment>', `float fr=pow(1.-abs(dot(normalize(normal),normalize(vViewPosition))),1.7);
+        ${isSkin ? '' : 'if(!gl_FrontFacing) outgoingLight=diffuseColor.rgb*.9;'}                       // inside of the waistband, seen from above
         vec3 ghostCol=vec3(.42,.6,.88); outgoingLight=mix(outgoingLight,ghostCol*(.12+fr*.9),smoothstep(0.,.8,uGhost)); diffuseColor.a=mix(1.,${isSkin ? '(.035+fr*.5)*(1.-uLift*(1.-smoothstep(.1,.21,distance(vRest.xy,vec2(.15,1.27)))))' : '(.02+fr*.34)*smoothstep(.055,.1,abs(vRest.x))'},uGhost);
         #include <opaque_fragment>`);
     };
     return mat;
+  }
+
+  /** Headsets draw every frame twice on a mobile chip, so VR uses simpler shading. The shape and colours stay the same. */
+  setVR(on) {
+    const swap = (m, make) => { const u = m.userData; u.full ??= m.material; u.lite ??= make(); m.material = on ? u.lite : u.full; }; for (const m of Object.values(this.parts)) swap(m, () => new THREE.MeshLambertMaterial({ color: m.material.color }));
+    swap(this.skin, () => this.skinMaterial(true, true)); swap(this.shorts, () => this.skinMaterial(false, true)); this.gridLines.visible = !on; this.extraLights.forEach(l => { l.visible = !on; }); if (!on) { this.cam.fov = 24; this.cam.near = .1; this.cam.updateProjectionMatrix(); } this.wasHidden = false; this.paint();
   }
 
   // ---- appearance ---------------------------------------------------------------------------------------------
@@ -167,7 +179,7 @@ export class Body {
   }
   project(p) { const q = (p.isVector3 ? p.clone() : new V3(...p)).project(this.cam); return { x: (q.x + 1) / 2 * this.w, y: (1 - q.y) / 2 * this.h }; }
   /** Point on the skin under a screen position, or null. */
-  hit(x, y) { this.ray.setFromCamera(new THREE.Vector2(x / this.w * 2 - 1, 1 - y / this.h * 2), this.cam); return this.ray.intersectObject(this.proxy, false)[0]?.point ?? null; }
+  hit(x, y) { if (this.vr) return this.vr.pick?.clone() ?? null; this.ray.setFromCamera(new THREE.Vector2(x / this.w * 2 - 1, 1 - y / this.h * 2), this.cam); return this.ray.intersectObject(this.proxy, false)[0]?.point ?? null; }
 
   // ---- labels -------------------------------------------------------------------------------------------------
   setLabels(list) {
@@ -185,8 +197,9 @@ export class Body {
   tick(dt) {
     const k = this.reduced ? 1 : 1 - Math.exp(-dt * 4.2), v = this.view, g = this.goal; v.t.lerp(g.t, k); for (const n of ['h', 'w', 'az', 'el']) v[n] += (g[n] - v[n]) * k; v.z = (v.z ?? 1) + (this.zoom - (v.z ?? 1)) * k;
     this.ghost.value += (this.ghostGoal - this.ghost.value) * (this.reduced ? 1 : 1 - Math.exp(-dt * 6)); const gh = this.ghost.value;
-    if (this.skin) { this.skin.material.depthWrite = this.shorts.material.depthWrite = gh < 0.4; const inside = gh > 0.01; for (const m of Object.values(this.parts)) if (!inside) m.visible = false; if (inside && this.wasHidden) this.paint(); this.wasHidden = !inside; }
+    if (this.skin) { this.skin.material.depthWrite = this.shorts.material.depthWrite = gh < 0.4; this.eyelids.visible = gh < 0.4; const inside = gh > 0.01; for (const m of Object.values(this.parts)) if (!inside) m.visible = false; if (inside && this.wasHidden) this.paint(); this.wasHidden = !inside; }
     if (this.moved) { this.moved = false; if (gh < 0.4) this.renderer.shadowMap.needsUpdate = true; }
+    if (this.vr) { this.vr.draw(performance.now()); return; }
     this.place(); this.placeLabels(); this.renderer.render(this.scene, this.cam);
     // keep things smooth on modest graphics hardware by lowering the internal resolution
     this.slow = (this.slow ?? 16) + (dt * 1000 - (this.slow ?? 16)) * 0.03; this.frames = (this.frames ?? 0) + 1;
