@@ -67,44 +67,46 @@ export class Body {
     const clav = add('clavicle', J.root, [0.022, 1.318, -0.142]); clav.attach(this.parts.clavicle_R);
     const scap = add('scapula', clav, [0.137, 1.345, -0.058]); scap.attach(this.parts.scapula_R);
     const h = L.humeral_head_R.bone; const hum = add('humerus', scap, [h[0] + 0.003, h[1] - 0.022, h[2]]); hum.attach(this.parts.humerus_R); hum.attach(this.parts.forearm_R);
+    add('shoulder', scap, [h[0] + 0.003, h[1] - 0.022, h[2]]);                      // turns half as far as the arm, so the skin over the joint keeps its volume
     for (const b of Object.values(J)) b.userData.rest = b.quaternion.clone();
   }
   turn(name, axis, deg) { const b = this.joints[name]; b.quaternion.copy(b.userData.rest).premultiply(new THREE.Quaternion().setFromAxisAngle(new V3(...axis), deg * D2R)); this.moved = true; }
   /** deg > 0 bends the neck forward, deg < 0 tips it back. Shared across the segments. */
   neck(deg) { const share = { C7: .07, C6: .12, C5: .15, C4: .15, C3: .12, C2: .10, C1: .04, head: .25 }; for (const k in share) this.turn(k, [1, 0, 0], -deg * share[k]); }
   /** Arm elevation in degrees; about one third comes from the scapula and clavicle. */
-  arm(deg) { const st = Math.max(0, deg - 20) / 3.05, gh = deg - st; this.turn('clavicle', [0, 0, 1], st * 0.42); this.turn('scapula', [0, 0, 1], st * 0.58); this.turn('humerus', [0, 0, 1], gh); this.scapDeg = st; this.lift.value = smooth(15, 70, deg); }
+  arm(deg) { const st = Math.max(0, deg - 20) / 3.05, gh = deg - st; this.turn('clavicle', [0, 0, 1], st * 0.42); this.turn('scapula', [0, 0, 1], st * 0.58); this.turn('humerus', [0, 0, 1], gh); this.turn('shoulder', [0, 0, 1], gh / 2); this.scapDeg = st; this.lift.value = smooth(3, 25, deg); }
   rest() { this.neck(0); this.arm(0); }
   /** Current world position of a point given in the resting pose, carried by joint `name`. */
   carried(name, p) { const b = this.joints[name]; b.updateWorldMatrix(true, false); if (!b.userData.inv) { const q = b.quaternion.clone(); const all = Object.values(this.joints), qs = all.map(j => j.quaternion.clone()); all.forEach(j => j.userData.rest && j.quaternion.copy(j.userData.rest)); b.updateWorldMatrix(true, false); all.forEach(j => j.userData.inv ??= (j.updateWorldMatrix(true, false), j.matrixWorld.clone().invert())); all.forEach((j, i) => j.quaternion.copy(qs[i])); b.quaternion.copy(q); b.updateWorldMatrix(true, false); } return new V3(...p).applyMatrix4(b.userData.inv).applyMatrix4(b.matrixWorld); }
 
   buildSkin(root) {
-    root.updateMatrixWorld(true); const J = this.joints, list = [J.root, J.C7, J.C6, J.C5, J.C4, J.C3, J.C2, J.C1, J.head, J.clavicle, J.scapula, J.humerus];
-    const levels = ['C7', 'C6', 'C5', 'C4', 'C3', 'C2', 'C1', 'head'].map(k => J[k].getWorldPosition(new V3()).y), gh = J.humerus.getWorldPosition(new V3());
+    root.updateMatrixWorld(true); const J = this.joints, list = [J.root, J.C7, J.C6, J.C5, J.C4, J.C3, J.C2, J.C1, J.head, J.clavicle, J.scapula, J.humerus, J.shoulder];
+    const levels = ['C7', 'C6', 'C5', 'C4', 'C3', 'C2', 'C1', 'head'].map(k => J[k].getWorldPosition(new V3()).y);
     const meshes = []; root.traverse(o => o.isMesh && meshes.push(o));
     for (const m of meshes) {
       const isSkin = (m.name || m.parent.name) === 'skin'; m.updateMatrixWorld(true);
       const mat = this.skinMaterial(isSkin); let out = m;
       if (isSkin) {
         const g = m.geometry, P = g.attributes.position, n = P.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), v = new V3();
-        const limb = this.armVertices(m);
+        const rig = g.attributes._rig;                                          // how far each point follows the arm, from 3D_Models/split-arm.mjs
         for (let i = 0; i < n; i++) {
           v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld);
           let idx = [0, 0, 0, 0], w = [1, 0, 0, 0]; const ax = v.x;
           const s = v.y + Math.max(0, -v.z - 0.1) * 0.6;                       // the jaw hangs below the skull joint, so push it up the chain
-          if (Math.abs(ax) < 0.13 && s > levels[0] - 0.012) {
+          const sc = ax > 0.05 ? smooth(0.05, 0.15, ax) * smooth(1.13, 1.27, v.y) : 0, a = rig.getX(i);
+          if (Math.abs(ax) < 0.122 && s > levels[0] - 0.012 && a < 0.01) {
             const side = 1 - smooth(0.06, 0.12, Math.abs(ax)) * (1 - smooth(1.42, 1.46, v.y)); let k = 0; while (k < 7 && s > levels[k + 1]) k++;
             const lo = levels[k] - (k ? 0 : 0.012), hi = k < 7 ? levels[k + 1] : lo + 0.02, f = k < 7 ? smooth(lo, hi, s) : 1;
-            idx = [k, k + 1, 0, 0]; w = [(1 - f) * side, f * side, 1 - side, 0];
-          } else if (ax > 0.06 && v.y > 0.5) {
-            const out = (ax - gh.x) + (gh.y - v.y) * 0.18; const arm = limb[i] ? smooth(-0.03, 0.02, out) : smooth(-0.012, 0.05, out) * smooth(limb.top - 0.01, limb.top + 0.07, v.y), sc = (1 - arm) * smooth(0.05, 0.15, ax) * smooth(1.13, 1.27, v.y);
-            idx = [11, 10, 0, 0]; w = [arm, sc, 1 - arm - sc, 0];
+            idx = [k, k + 1, 0, 10]; w = [(1 - f) * side, f * side, (1 - side) * (1 - sc), (1 - side) * sc];
+          } else if (ax > 0.05 && v.y > 0.5) {
+            const full = Math.max(0, 2 * a - 1), half = 1 - Math.abs(2 * a - 1), rest = 1 - full - half; idx = [11, 12, 10, 0]; w = [full, half, rest * sc, rest * (1 - sc)];
           }
           si.set(idx, i * 4); sw.set(w, i * 4);
         }
         g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
         out = new THREE.SkinnedMesh(g, mat); out.applyMatrix4(m.matrixWorld); this.world.add(out); out.updateMatrixWorld(true); out.bind(new THREE.Skeleton(list), out.matrixWorld); out.frustumCulled = false;
-        this.proxy = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); this.proxy.applyMatrix4(m.matrixWorld); this.proxy.updateMatrixWorld(true);
+        const outer = new THREE.BufferGeometry(); outer.setAttribute('position', P); outer.setAttribute('normal', g.attributes.normal); outer.setIndex(new THREE.BufferAttribute(g.index.array.slice(0, g.userData.outer), 1));   // without the inner arm and chest wall, which touch each other at rest
+        this.proxy = new THREE.Mesh(outer, new THREE.MeshBasicMaterial()); this.proxy.applyMatrix4(m.matrixWorld); this.proxy.updateMatrixWorld(true);
       } else { this.world.attach(m); m.material = mat; }
       out.castShadow = out.receiveShadow = true; out.renderOrder = isSkin ? 5 : 6; this[isSkin ? 'skin' : 'shorts'] = out;
     }
@@ -114,23 +116,14 @@ export class Body {
     const g = this.eyelids = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ color: 0xa8745a }); for (const x of [-0.034, 0.034]) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.0165, 20, 14), mat); m.position.set(x, 1.5185, -0.147); m.scale.set(1.2, 1, 1); g.add(m); }
     this.world.add(g); g.updateMatrixWorld(true); this.joints.head.attach(g);
   }
-  /** Marks the right arm below the armpit by walking the mesh from the hand, so trunk and thigh never move with it. */
-  armVertices(m) {
-    const P = m.geometry.attributes.position, I = m.geometry.index.array, n = P.count, y = new Float32Array(n), v = new V3(), seen = new Uint8Array(n); let seed = 0, far = -1;
-    for (let i = 0; i < n; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); y[i] = v.y; if (v.x > far && v.y > 0.6) { far = v.x; seed = i; } }
-    let top = 1.26; const walk = () => { seen.fill(0); seen[seed] = 1; for (let grew = true; grew;) { grew = false; const spread = i => { const a = I[i], b = I[i + 1], c = I[i + 2]; if (y[a] > top || y[b] > top || y[c] > top) return; if ((seen[a] || seen[b] || seen[c]) && !(seen[a] && seen[b] && seen[c])) { seen[a] = seen[b] = seen[c] = 1; grew = true; } }; for (let i = 0; i < I.length; i += 3) spread(i); for (let i = I.length - 3; i >= 0; i -= 3) spread(i); } };
-    const leaked = () => { for (let i = 0; i < n; i++) if (seen[i] && Math.abs(v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld).x) < 0.1) return true; return false; };
-    do { top -= 0.015; walk(); } while (leaked() && top > 1);                // stop just below the armpit, where arm and trunk join
-    seen.top = top; return seen;
-  }
   skinMaterial(isSkin, lite) {
     const mat = lite ? new THREE.MeshStandardMaterial({ color: isSkin ? COLORS.skin : COLORS.cloth, roughness: isSkin ? 0.56 : 0.92, vertexColors: isSkin, side: isSkin ? THREE.FrontSide : THREE.DoubleSide }) : isSkin ? new THREE.MeshPhysicalMaterial({ color: COLORS.skin, roughness: 0.56, sheen: 0.35, sheenRoughness: 0.5, sheenColor: 0xff9a78, vertexColors: true }) : new THREE.MeshStandardMaterial({ color: COLORS.cloth, roughness: 0.92, side: THREE.DoubleSide });
     mat.transparent = true; mat.customProgramCacheKey = () => `${isSkin}${!!lite}`;
     mat.onBeforeCompile = s => {
       s.uniforms.uGhost = this.ghost; s.uniforms.uLift = this.lift;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest=(modelMatrix*vec4(position,1.)).xyz;');
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;${isSkin ? '\nattribute vec4 _rig; varying float vInner;' : ''}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest=(modelMatrix*vec4(position,1.)).xyz;' + (isSkin ? '\nvInner=_rig.y;' : ''));
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        uniform float uGhost, uLift; varying vec3 vRest;
+        uniform float uGhost, uLift; varying vec3 vRest; ${isSkin ? 'varying float vInner;' : ''}
         ${lite ? 'float h3(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}' : 'float h3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}'}
         float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}`)
         .replace('#include <color_fragment>', isSkin ? `if(abs(vRest.x)<.195&&vRest.y<.8685&&vRest.y>.5225)discard; float relief=vColor.r*2.-1.; diffuseColor.rgb*=mix(vec3(1.),vec3(.66,.5,.45),smoothstep(.05,1.,relief))*(1.+.12*smoothstep(0.,-.9,relief));
@@ -139,7 +132,7 @@ export class Body {
         diffuseColor.rgb*=.85+.3*n3(vRest*vec3(500.,900.,500.)); float hem=smoothstep(.017,.012,min(abs(vRest.y-.8704),abs(vRest.y-.52))); diffuseColor.rgb*=1.+hem*.5;`)
         .replace('#include <opaque_fragment>', `float fr=pow(1.-abs(dot(normalize(normal),normalize(vViewPosition))),1.7);
         ${isSkin ? '' : 'if(!gl_FrontFacing) outgoingLight=diffuseColor.rgb*.9;'}                       // inside of the waistband, seen from above
-        vec3 ghostCol=vec3(.42,.6,.88); outgoingLight=mix(outgoingLight,ghostCol*(.12+fr*.9),smoothstep(0.,.8,uGhost)); diffuseColor.a=mix(1.,${isSkin ? '(.035+fr*.5)*(1.-uLift*(1.-smoothstep(.1,.21,distance(vRest.xy,vec2(.15,1.27)))))' : '(.02+fr*.34)*smoothstep(.055,.1,abs(vRest.x))'},uGhost);
+        vec3 ghostCol=vec3(.42,.6,.88); outgoingLight=mix(outgoingLight,ghostCol*(.12+fr*.9),smoothstep(0.,.8,uGhost)); diffuseColor.a=mix(1.,${isSkin ? '(.035+fr*.5)*mix(1.,uLift,vInner)' : '(.02+fr*.34)*smoothstep(.055,.1,abs(vRest.x))'},uGhost);
         #include <opaque_fragment>`);
     };
     return mat;
